@@ -21,7 +21,7 @@ pip install -r requirements.txt
 python app.py
 ```
 
-浏览器打开 **http://127.0.0.1:5346/** （由 Flask 托管 `前端.html`）。
+浏览器打开 **http://127.0.0.1:5277/** （由 Flask 托管 `前端.html`）。
 
 ### API 说明
 
@@ -30,7 +30,7 @@ python app.py
 | GET | `/api/cities` | 内置可爬城市列表（拼音映射） |
 | POST | `/api/weather` | JSON：`{"city":"北京","mode":"auto"}`，`mode` 可选 `auto` / `scrape` / `api` |
 
-前端也可通过 `?api=http://127.0.0.1:5346` 指定后端基地址（用于静态托管场景）。
+前端也可通过 `?api=http://127.0.0.1:5277` 指定后端基地址（用于静态托管场景）。
 
 ## 合规与伦理（课程报告可用要点）
 
