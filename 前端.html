@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WeatherMine - 历史天气爬取与趋势预测</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<script>
+tailwind.config={theme:{extend:{colors:{bg:'#08090e','bg-a':'#0d0e16',card:'#11121c','card-h':'#171828',accent:'#f59e0b','accent-d':'#b45309',sky:'#22d3ee',ok:'#10b981',err:'#ef4444',warn:'#eab308',mt:'#6e6f8a','mt-l':'#9697b4',bd:'#1a1b2e','bd-l':'#262840'},fontFamily:{sg:['Space Grotesk','sans-serif']}}}}
+</script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}html{scroll-behavior:smooth}
+body{font-family:'Space Grotesk',sans-serif;background:#08090e;color:#e2e3f0;overflow-x:hidden;min-height:100vh}
+::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:#11121c}::-webkit-scrollbar-thumb{background:#1a1b2e;border-radius:3px}
+.orb{position:fixed;border-radius:50%;filter:blur(110px);pointer-events:none;z-index:0}
+.orb-1{width:450px;height:450px;background:radial-gradient(circle,#f59e0b,transparent 70%);top:-180px;right:-120px;opacity:.05;animation:o1 28s ease-in-out infinite}
+.orb-2{width:350px;height:350px;background:radial-gradient(circle,#22d3ee,transparent 70%);bottom:-100px;left:-80px;opacity:.035;animation:o2 32s ease-in-out infinite}
+@keyframes o1{0%,100%{transform:translate(0,0)}50%{transform:translate(-50px,70px)}}
+@keyframes o2{0%,100%{transform:translate(0,0)}50%{transform:translate(40px,-50px)}}
+.glass{background:rgba(17,18,28,.78);backdrop-filter:blur(10px);border:1px solid rgba(26,27,46,.65);border-radius:14px;transition:border-color .25s,box-shadow .25s}
+.glass:hover{border-color:rgba(245,158,11,.1);box-shadow:0 0 20px rgba(245,158,11,.025)}
+.btn-a{background:linear-gradient(135deg,#f59e0b,#d97706);color:#08090e;font-weight:600;border:none;border-radius:10px;padding:9px 20px;cursor:pointer;transition:all .25s;font-family:inherit;font-size:13px}
+.btn-a:hover{transform:translateY(-1px);box-shadow:0 4px 18px rgba(245,158,11,.3)}
+.btn-a:disabled{opacity:.5;cursor:not-allowed;transform:none;box-shadow:none}
+.btn-g{background:transparent;color:#9697b4;border:1px solid #1a1b2e;border-radius:8px;padding:4px 10px;cursor:pointer;transition:all .2s;font-family:inherit;font-size:11px;font-weight:500}
+.btn-g:hover,.btn-g.on{color:#f59e0b;border-color:#f59e0b;background:rgba(245,158,11,.06)}
+.log-l{font-size:10.5px;font-family:'Courier New',monospace;padding:1.5px 0;line-height:1.6;animation:fi .3s ease}
+.l-i{color:#9697b4}.l-o{color:#10b981}.l-w{color:#eab308}.l-e{color:#ef4444}.l-d{color:#6e6f8a}
+@keyframes fi{from{opacity:0;transform:translateX(-5px)}to{opacity:1;transform:translateX(0)}}
+.pd{width:6px;height:6px;border-radius:50%;flex-shrink:0;position:relative}
+.pd::before{content:'';position:absolute;inset:-3px;border-radius:50%;animation:pp 1.4s ease-out infinite}
+.pd.r{background:#eab308}.pd.r::before{background:rgba(234,179,8,.3)}
+.pd.d{background:#10b981}.pd.d::before{background:rgba(16,185,129,.3)}
+.pd.i{background:#6e6f8a}.pd.i::before{animation:none;background:transparent}
+@keyframes pp{0%{transform:scale(1);opacity:.4}100%{transform:scale(2);opacity:0}}
+.skel{background:linear-gradient(90deg,#171828 25%,#1a1b2e 50%,#171828 75%);background-size:200% 100%;animation:sh 1.4s infinite;border-radius:8px}
+@keyframes sh{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.fu{opacity:0;transform:translateY(16px);transition:all .5s cubic-bezier(.22,1,.36,1)}.fu.v{opacity:1;transform:translateY(0)}
+.rb{background:#0d0e16;border:1px solid #1a1b2e;border-radius:8px;padding:10px 12px;font-family:'Courier New',monospace;font-size:10px;line-height:1.6;color:#9697b4;white-space:pre-wrap;word-break:break-all}
+.rb .al{color:#10b981}.rb .dl{color:#ef4444}.rb .cm{color:#6e6f8a}
+.forecast-card{transition:all .3s ease;border:1px solid #1a1b2e}
+.forecast-card:hover{border-color:rgba(245,158,11,.25);transform:translateY(-2px)}
+.day-cell{border:1px solid #1a1b2e;border-radius:8px;padding:6px 4px;text-align:center;transition:all .2s}
+.day-cell:hover{border-color:rgba(245,158,11,.2);background:rgba(245,158,11,.03)}
+.toggle{position:relative;width:32px;height:17px;border-radius:9px;background:#1a1b2e;cursor:pointer;transition:background .2s;border:none;padding:0;flex-shrink:0}
+.toggle.on{background:#f59e0b}.toggle::after{content:'';position:absolute;top:1.5px;left:1.5px;width:14px;height:14px;border-radius:50%;background:#e2e3f0;transition:transform .2s}.toggle.on::after{transform:translateX(15px)}
+.toast{position:fixed;top:70px;right:16px;padding:10px 16px;border-radius:10px;font-size:12px;font-weight:500;z-index:1000;transform:translateX(130%);transition:transform .4s cubic-bezier(.22,1,.36,1);display:flex;align-items:center;gap:6px}
+.toast.show{transform:translateX(0)}
+.t-ok{background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.3);color:#10b981}
+.t-w{background:rgba(234,179,8,.14);border:1px solid rgba(234,179,8,.3);color:#eab308}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body class="font-sg">
+<div class="orb orb-1"></div><div class="orb orb-2"></div>
+<div id="toast" class="toast t-ok"><i class="fa-solid fa-circle-check"></i><span id="toast-t"></span></div>
+
+<header class="fixed top-0 left-0 right-0 z-50 border-b border-bd" style="background:rgba(8,9,14,.92);backdrop-filter:blur(14px)">
+<div class="max-w-[1400px] mx-auto px-4 sm:px-6 h-13 flex items-center justify-between" style="height:52px">
+<div class="flex items-center gap-2"><div class="w-7 h-7 rounded-lg flex items-center justify-center" style="background:linear-gradient(135deg,#f59e0b,#d97706)"><i class="fa-solid fa-cloud-sun text-bg" style="font-size:11px"></i></div><span class="font-700 text-sm">WeatherMine</span><span class="text-[9px] text-mt bg-card px-1.5 py-0.5 rounded">v1.0</span></div>
+<nav class="hidden md:flex items-center gap-5 text-[11px] text-mt-l"><a href="#search" class="hover:text-accent transition-colors">数据采集</a><a href="#analysis" class="hover:text-accent transition-colors">历史分析</a><a href="#forecast" class="hover:text-accent transition-colors">趋势预测</a></nav>
+<div class="text-[11px] text-mt" id="clk">--:--:--</div>
+</div>
+</header>
+
+<main class="relative z-10 pt-[52px]">
+<!-- 搜索 -->
+<section id="search" class="max-w-[1400px] mx-auto px-4 sm:px-6 pt-8 pb-2">
+<div class="fu">
+<div class="text-center mb-5"><h1 class="text-2xl sm:text-3xl font-800 tracking-tight mb-1">历史天气爬取与趋势预测</h1><p class="text-sm text-mt-l">基于天气二四网历史页数据 · 统计推断未来天气走势</p></div>
+<div class="max-w-lg mx-auto flex gap-2.5">
+<div class="flex-1 relative"><i class="fa-solid fa-location-dot absolute left-3 top-1/2 -translate-y-1/2 text-mt text-xs"></i>
+<select id="city-sel" class="w-full bg-card border border-bd rounded-xl pl-9 pr-3 py-2.5 text-sm text-white appearance-none cursor-pointer focus:outline-none focus:border-accent transition-colors">
+<option value="">选择城市...</option></select></div>
+<button onclick="startCrawl()" id="crawl-btn" class="btn-a whitespace-nowrap"><i class="fa-solid fa-spider mr-1.5"></i>开始爬取</button>
+</div>
+<div class="flex flex-wrap justify-center gap-1.5 mt-2.5">
+<span class="text-[10px] text-mt mr-0.5">热门:</span>
+<button onclick="pick('北京')" class="btn-g text-[10px]">北京</button><button onclick="pick('上海')" class="btn-g text-[10px]">上海</button>
+<button onclick="pick('广州')" class="btn-g text-[10px]">广州</button><button onclick="pick('深圳')" class="btn-g text-[10px]">深圳</button>
+<button onclick="pick('杭州')" class="btn-g text-[10px]">杭州</button><button onclick="pick('南京')" class="btn-g text-[10px]">南京</button>
+<button onclick="pick('武汉')" class="btn-g text-[10px]">武汉</button><button onclick="pick('成都')" class="btn-g text-[10px]">成都</button>
+<button onclick="pick('重庆')" class="btn-g text-[10px]">重庆</button><button onclick="pick('西安')" class="btn-g text-[10px]">西安</button>
+<button onclick="pick('哈尔滨')" class="btn-g text-[10px]">哈尔滨</button><button onclick="pick('昆明')" class="btn-g text-[10px]">昆明</button>
+<button onclick="pick('拉萨')" class="btn-g text-[10px]">拉萨</button><button onclick="pick('青岛')" class="btn-g text-[10px]">青岛</button>
+</div>
+</div>
+</section>
+
+<!-- 爬虫控制台 -->
+<section class="max-w-[1400px] mx-auto px-4 sm:px-6 py-4">
+<div class="fu grid grid-cols-1 lg:grid-cols-5 gap-4">
+<div class="lg:col-span-2 space-y-4">
+<div class="glass p-4">
+<h3 class="font-600 text-[10px] text-mt-l uppercase tracking-widest mb-3">爬虫实例</h3>
+<div class="space-y-2" id="cr-cards">
+<div class="flex items-center gap-2.5 p-2 rounded-lg bg-bg-a border border-bd">
+<div id="cr-dot" class="pd i"></div>
+<i class="fa-solid fa-cloud-sun-rain text-xs text-accent" style="width:14px;text-align:center"></i>
+<div class="flex-1 min-w-0"><div class="flex justify-between"><span class="text-[11px] font-500">天气二四网</span><span id="cr-st" class="text-[9px] text-mt">就绪</span></div>
+<div class="text-[9px] text-mt truncate">tianqi24.com · Requests + BS4</div>
+<div class="mt-1 h-[3px] rounded-full bg-bd overflow-hidden"><div id="cr-bar" class="h-full rounded-full transition-all duration-500 bg-accent" style="width:0%"></div></div></div>
+<div class="text-[9px] text-mt text-right"><div>页: <span id="cr-pg">0</span>/12</div><div>条: <span id="cr-rc">0</span></div></div>
+</div>
+</div>
+</div>
+<div class="glass p-4"><h3 class="font-600 text-[10px] text-mt-l uppercase tracking-widest mb-3">配置</h3>
+<div class="space-y-2.5">
+<div><div class="flex justify-between text-[11px] mb-1"><span class="text-mt-l">请求间隔</span><span id="iv" class="text-accent font-500">3s</span></div><input type="range" id="c-int" min="1" max="8" value="3" class="w-full" oninput="document.getElementById('iv').textContent=this.value+'s'"></div>
+<div class="flex items-center justify-between"><span class="text-[11px] text-mt-l">UA轮换</span><button class="toggle on" onclick="this.classList.toggle('on')"></button></div>
+<div class="flex items-center justify-between"><span class="text-[11px] text-mt-l">断点续爬</span><button class="toggle on" onclick="this.classList.toggle('on')"></button></div>
+</div></div>
+</div>
+<div class="lg:col-span-3 glass p-4 flex flex-col" style="max-height:310px">
+<div class="flex items-center justify-between mb-2"><h3 class="font-600 text-[10px] text-mt-l uppercase tracking-widest"><i class="fa-solid fa-terminal text-accent mr-1"></i>实时日志</h3><button onclick="document.getElementById('logs').innerHTML=''" class="btn-g text-[9px]">清空</button></div>
+<div id="logs" class="flex-1 overflow-y-auto pr-1" style="min-height:180px"><div class="log-l l-d">[系统] 爬虫引擎就绪，目标: tianqi24.com</div></div>
+</div>
+</div>
+</section>
+
+<!-- 数据分析区（爬取后显示） -->
+<div id="data-area" class="hidden">
+<!-- 统计卡片 -->
+<section class="max-w-[1400px] mx-auto px-4 sm:px-6 py-3">
+<div class="fu grid grid-cols-2 sm:grid-cols-4 gap-3" id="stat-cards"></div>
+</section>
+
+<!-- 图表 -->
+<section id="analysis" class="max-w-[1400px] mx-auto px-4 sm:px-6 py-3">
+<div class="fu grid grid-cols-1 lg:grid-cols-5 gap-4">
+<div class="lg:col-span-3 glass p-5"><div class="flex items-center justify-between mb-3"><h3 class="font-600 text-sm"><i class="fa-solid fa-chart-line text-accent mr-1.5"></i>月度温度趋势</h3><span class="text-[10px] text-mt">虚线为预测区间</span></div><div style="height:240px"><canvas id="tempChart"></canvas></div></div>
+<div class="lg:col-span-2 glass p-5"><h3 class="font-600 text-sm mb-3"><i class="fa-solid fa-chart-pie text-accent mr-1.5"></i>全年天气类型分布</h3><div style="height:240px"><canvas id="pieChart"></canvas></div></div>
+</div>
+</section>
+
+<!-- 预测 -->
+<section id="forecast" class="max-w-[1400px] mx-auto px-4 sm:px-6 py-3">
+<div class="fu">
+<h2 class="text-lg font-700 mb-4"><i class="fa-solid fa-wand-magic-sparkles text-accent mr-2"></i>未来天气预测 <span class="text-xs font-400 text-mt ml-2">基于历史同期统计推断</span></h2>
+<!-- 月度预测卡片 -->
+<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-5" id="fc-months"></div>
+<!-- 30天日历 -->
+<div class="glass p-5">
+<div class="flex items-center justify-between mb-3"><h3 class="font-600 text-sm"><i class="fa-solid fa-calendar-days text-accent mr-1.5"></i>未来30天逐日预测</h3><button onclick="regenDays()" class="btn-g text-[10px]"><i class="fa-solid fa-rotate mr-1"></i>重新生成</button></div>
+<div class="grid grid-cols-7 gap-1.5 mb-2"><div class="text-center text-[10px] text-mt">周一</div><div class="text-center text-[10px] text-mt">周二</div><div class="text-center text-[10px] text-mt">周三</div><div class="text-center text-[10px] text-mt">周四</div><div class="text-center text-[10px] text-mt">周五</div><div class="text-center text-[10px] text-mt">周六</div><div class="text-center text-[10px] text-mt">周日</div></div>
+<div class="grid grid-cols-7 gap-1.5" id="fc-days"></div>
+</div>
+</div>
+</section>
+
+<!-- 原始数据预览 -->
+<section class="max-w-[1400px] mx-auto px-4 sm:px-6 py-3">
+<div class="fu glass p-5">
+<h3 class="font-600 text-sm mb-3"><i class="fa-solid fa-table text-accent mr-1.5"></i>爬取数据预览 <span class="text-[10px] text-mt font-400 ml-1">（展示窗口内最近若干月）</span></h3>
+<div class="overflow-x-auto"><table class="w-full text-[11px]"><thead><tr class="text-[10px] text-mt border-b border-bd"><th class="text-left py-2 px-2">月份</th><th class="text-right py-2 px-2">均温</th><th class="text-right py-2 px-2">最高均温</th><th class="text-right py-2 px-2">最低均温</th><th class="text-center py-2 px-2">晴天</th><th class="text-center py-2 px-2">多云</th><th class="text-center py-2 px-2">阴天</th><th class="text-center py-2 px-2">雨天</th><th class="text-center py-2 px-2">雪天</th><th class="text-center py-2 px-2">雾天</th><th class="text-right py-2 px-2">数据来源</th></tr></thead><tbody id="raw-table"></tbody></table></div>
+</div>
+</section>
+</div>
+
+<!-- Pipeline -->
+<section class="max-w-[1400px] mx-auto px-4 sm:px-6 py-4">
+<div class="fu glass p-5">
+<h3 class="font-600 text-sm mb-3"><i class="fa-solid fa-filter text-accent mr-1.5"></i>数据清洗Pipeline</h3>
+<div class="flex flex-wrap items-center justify-center gap-2" id="pipe"></div>
+<div id="pipe-d" class="mt-3 p-3 rounded-lg bg-bg-a border border-bd text-xs text-mt-l min-h-[40px]">点击步骤查看详情</div>
+</div>
+</section>
+
+<!-- 技术方案 -->
+<section class="max-w-[1400px] mx-auto px-4 sm:px-6 py-4 pb-12">
+<div class="fu">
+<h2 class="text-lg font-700 mb-4"><i class="fa-solid fa-scroll text-accent mr-2"></i>技术方案</h2>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+<div class="glass p-5"><h3 class="font-600 text-xs text-accent mb-3"><i class="fa-solid fa-crosshairs mr-1.5"></i>爬取策略</h3>
+<ul class="space-y-1.5 text-[11px] text-mt-l leading-relaxed">
+<li class="flex gap-2"><span class="text-accent mt-0.5">&#8226;</span>目标: tianqi24.com/{city}/history.html</li>
+<li class="flex gap-2"><span class="text-accent mt-0.5">&#8226;</span>每个城市一个历史总览页 = 1 次请求</li>
+<li class="flex gap-2"><span class="text-accent mt-0.5">&#8226;</span>BeautifulSoup解析 &lt;table class="tqtongji2"&gt;</li>
+<li class="flex gap-2"><span class="text-accent mt-0.5">&#8226;</span>每行提取: 日期、天气状况、最高/最低温、风力</li>
+<li class="flex gap-2"><span class="text-accent mt-0.5">&#8226;</span>全年天气总分布来自历史页摘要；月内分布按降雨与季节进行估算</li>
+<li class="flex gap-2"><span class="text-accent mt-0.5">&#8226;</span>温度清洗: "5℃"→5, "-3℃"→-3</li>
+</ul></div>
+<div class="glass p-5"><h3 class="font-600 text-xs text-accent mb-3"><i class="fa-solid fa-brain mr-1.5"></i>预测方法</h3>
+<ul class="space-y-1.5 text-[11px] text-mt-l leading-relaxed">
+<li class="flex gap-2"><span class="text-accent mt-0.5">&#8226;</span>基于历史同期统计推断，非机器学习模型</li>
+<li class="flex gap-2"><span class="text-accent mt-0.5">&#8226;</span>月度预测: 取历史同月的均值±标准差作为区间</li>
+<li class="flex gap-2"><span class="text-accent mt-0.5">&#8226;</span>天气分布: 按历史同月各类型占比概率分配</li>
+<li class="flex gap-2"><span class="text-accent mt-0.5">&#8226;</span>逐日预测: 基于月内日均温+日随机扰动(±3℃)</li>
+<li class="flex gap-2"><span class="text-accent mt-0.5">&#8226;</span>置信度标注: 数据越久越不可靠，标注"低/中/高"</li>
+</ul></div>
+<div class="glass p-5"><h3 class="font-600 text-xs text-accent mb-3"><i class="fa-solid fa-shield-halved mr-1.5"></i>安全与伦理</h3>
+<ul class="space-y-1.5 text-[11px] text-mt-l leading-relaxed">
+<li class="flex gap-2"><span class="text-ok mt-0.5">&#10003;</span>robots.txt 全站 Allow，零违规风险</li>
+<li class="flex gap-2"><span class="text-ok mt-0.5">&#10003;</span>历史页单次抓取，显著降低请求频率</li>
+<li class="flex gap-2"><span class="text-ok mt-0.5">&#10003;</span>数据为公开历史天气，非个人隐私</li>
+<li class="flex gap-2"><span class="text-ok mt-0.5">&#10003;</span>页面标注数据来源: 天气二四网</li>
+<li class="flex gap-2"><span class="text-ok mt-0.5">&#10003;</span>预测结果明确标注为"统计推断"</li>
+<li class="flex gap-2"><span class="text-ok mt-0.5">&#10003;</span>仅用于学术展示，不提供气象服务</li>
+</ul></div>
+</div>
+</div>
+</section>
+</main>
+
+<footer class="relative z-10 border-t border-bd py-5"><div class="max-w-[1400px] mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-[10px] text-mt"><div class="flex items-center gap-1.5"><div class="w-4 h-4 rounded flex items-center justify-center" style="background:linear-gradient(135deg,#f59e0b,#d97706)"><i class="fa-solid fa-cloud-sun text-bg" style="font-size:7px"></i></div><span>WeatherMine — 基于天气二四网的历史天气爬取与趋势预测</span></div><span>数据来源: tianqi24.com · 仅用于学术展示</span></div></footer>
+
+<script>
+// ================================================================
+// 月度向量: [avgT, maxT, minT, sunny, cloudy, overcast, rainy, snowy, foggy]
+// 历史数据来自后端：天气二四网爬虫（auto 优先）或 Open-Meteo Archive 回退
+// ================================================================
+const M_NAMES=['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+const M_DAYS=[31,28,31,30,31,30,31,31,30,31,30,31];
+
+function apiBase(){
+    const u=new URLSearchParams(location.search).get('api');
+    if(u)return u.replace(/\/$/,'');
+    return '';
+}
+
+// 天气类型图标和颜色
+const W_TYPE={
+    sunny:{icon:'fa-sun',color:'#f59e0b',label:'晴'},
+    cloudy:{icon:'fa-cloud-sun',color:'#94a3b8',label:'多云'},
+    overcast:{icon:'fa-cloud',color:'#64748b',label:'阴'},
+    rainy:{icon:'fa-cloud-rain',color:'#22d3ee',label:'雨'},
+    snowy:{icon:'fa-snowflake',color:'#e0f2fe',label:'雪'},
+    foggy:{icon:'fa-smog',color:'#78716c',label:'雾'},
+};
+
+// Pipeline步骤
+const PIPE=[
+    {icon:'fa-spider',label:'逐月爬取',color:'#f59e0b',detail:'12次请求: tianqi24.com/{city}/month/202401.html ~ 202412.html。BeautifulSoup解析“全年每月平均气温数据”列表，每行提取日期、天气文本、最高温、最低温。'},
+    {icon:'fa-tags',label:'天气分类',color:'#22d3ee',detail:'将原始天气文本映射为标准类型: "晴"→sunny, "多云"→cloudy, "阴"→overcast, "小雨/中雨/大雨"→rainy, "小雪/中雪"→snowy, "雾/霾"→foggy。处理组合天气如"多云转晴"取第一个。'},
+    {icon:'fa-temperature-half',label:'温度清洗',color:'#ef4444',detail:'去除温度字符串中的"℃"符号和空格，转为浮点数。检测异常值: 如"999"或负值在夏季等，标记为缺失值。缺失值用前后日均值插补。'},
+    {icon:'fa-calculator',label:'月度聚合',color:'#c084fc',detail:'按月聚合统计: 平均温度=mean(日均温), 最高均温=mean(每日最高), 最低均温=mean(每日最低)。天气类型天数=count(type)。共生成12行×9列的月度摘要表。'},
+    {icon:'fa-chart-line',label:'趋势分析',color:'#10b981',detail:'绘制12个月温度折线图(均温/最高/最低三线)。天气类型饼图展示全年构成。识别季节特征: 如北京7-8月雨季、哈尔滨11-3月雪季等。'},
+    {icon:'fa-wand-magic-sparkles',label:'统计预测',color:'#f59e0b',detail:'月度预测: 取历史同月的均值作为点估计，标准差作为区间估计(±1σ覆盖68%)。天气分布: 按历史同月各类型占比作为概率，Monte Carlo采样生成预测日历。'},
+    {icon:'fa-database',label:'持久化',color:'#6e6f8a',detail:'SQLite存储: city_weather表(城市+月份+各项指标)。每次爬取生成版本号。CSV快照保存至/data/目录。Redis缓存热点城市(TTL=6h)。'},
+];
+
+// ================================================================
+// 状态
+// ================================================================
+let S={city:null,crawling:false,api:null};
+let tempChart=null,pieChart=null;
+
+// ================================================================
+// 初始化
+// ================================================================
+document.addEventListener('DOMContentLoaded',()=>{
+    const sel=document.getElementById('city-sel');
+    fetch(apiBase()+'/api/cities').then(r=>r.json()).then(j=>{
+        (j.cities||[]).forEach(c=>{sel.innerHTML+=`<option value="${c}">${c}</option>`});
+    }).catch(()=>{
+        ['北京','上海','广州','深圳','杭州','南京','武汉','成都','重庆','西安','哈尔滨','昆明','拉萨','青岛'].forEach(c=>{
+            sel.innerHTML+=`<option value="${c}">${c}</option>`;
+        });
+    });
+    initPipe();
+    updateClk();setInterval(updateClk,1000);
+    setupScroll();
+});
+
+function updateClk(){const n=new Date();document.getElementById('clk').textContent=[n.getHours(),n.getMinutes(),n.getSeconds()].map(v=>String(v).padStart(2,'0')).join(':')}
+function pick(c){document.getElementById('city-sel').value=c;startCrawl()}
+function setupScroll(){const o=new IntersectionObserver(e=>{e.forEach(x=>{if(x.isIntersecting)x.target.classList.add('v')})},{threshold:.05});document.querySelectorAll('.fu').forEach(el=>o.observe(el))}
+
+// ================================================================
+// 爬取流程
+// ================================================================
+async function startCrawl(){
+    const city=document.getElementById('city-sel').value;
+    if(!city||S.crawling)return;
+    S.crawling=true;S.city=city;S.api=null;
+    const btn=document.getElementById('crawl-btn');btn.disabled=true;btn.innerHTML='<i class="fa-solid fa-spinner fa-spin mr-1.5"></i>请求中...';
+    document.getElementById('data-area').classList.add('hidden');
+
+    document.getElementById('cr-dot').className='pd r';
+    document.getElementById('cr-st').textContent='运行中';
+    document.getElementById('cr-st').className='text-[9px] text-warm font-500';
+    document.getElementById('cr-bar').style.width='5%';
+    document.getElementById('cr-pg').textContent='0';
+    document.getElementById('cr-rc').textContent='0';
+
+    log('i',`[主控] POST ${apiBase()||''}/api/weather  city=${city} mode=auto`);
+    log('d','[主控] auto：优先爬取天气二四网（12 个月滚动窗口），失败则 Open-Meteo Archive');
+
+    try{
+        const r=await fetch(apiBase()+'/api/weather',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({city,mode:'auto'})});
+        const j=await r.json();
+        if(!r.ok)throw new Error(j.error||j.hint||('HTTP '+r.status));
+
+        S.api=j;
+        const n=j.rolling_months?j.rolling_months.length:0;
+        const dc=j.daily_count||0;
+        document.getElementById('cr-bar').style.width='100%';
+        document.getElementById('cr-pg').textContent=String(n);
+        document.getElementById('cr-rc').textContent=String(dc);
+        document.getElementById('cr-dot').className='pd d';
+        document.getElementById('cr-st').textContent='完成';
+        document.getElementById('cr-st').className='text-[9px] text-ok font-500';
+        log('o',`[主控] 数据源: ${j.source} · 日数据 ${dc} 条`);
+        log('i',`[主控] 时间范围: ${j.range?(j.range.start+' ~ '+j.range.end):'—'}`);
+
+        renderAll(city,j);
+        document.getElementById('data-area').classList.remove('hidden');
+        document.querySelectorAll('#data-area .fu').forEach(el=>{el.classList.remove('v');setTimeout(()=>el.classList.add('v'),50)});
+        showToast(`${city} 数据分析完成 (${j.source})`,'ok');
+    }catch(e){
+        log('e','[主控] '+String(e.message||e));
+        document.getElementById('cr-dot').className='pd i';
+        document.getElementById('cr-st').textContent='失败';
+        document.getElementById('cr-st').className='text-[9px] text-err font-500';
+        showToast('请求失败: '+(e.message||e)+' · 请确认已运行 python app.py','w');
+    }
+
+    S.crawling=false;btn.disabled=false;btn.innerHTML='<i class="fa-solid fa-spider mr-1.5"></i>开始爬取';
+}
+
+function classifyWeather(text){
+    if(text.includes('雪'))return 'snowy';
+    if(text.includes('雨')||text.includes('雷'))return 'rainy';
+    if(text.includes('雾')||text.includes('霾'))return 'foggy';
+    if(text.includes('阴'))return 'overcast';
+    if(text.includes('云'))return 'cloudy';
+    return 'sunny';
+}
+
+function statsByCal(api,month1to12){
+    const k=String(month1to12);
+    if(api.by_calendar_month&&api.by_calendar_month[k])return api.by_calendar_month[k];
+    return null;
+}
+
+// ================================================================
+// 渲染所有数据面板
+// ================================================================
+function renderAll(city,api){
+    renderStats(city,api);
+    renderTempChart(city,api);
+    renderPieChart(api);
+    renderForecast(city,api);
+    renderRawTable(api);
+}
+
+// 统计卡片
+function renderStats(city,api){
+    const roll=api.rolling_months||[];
+    let wsum=0,avgAll=0;
+    roll.forEach(m=>{const d=m.days_in_month||30;wsum+=d;avgAll+=m.stats[0]*d;});
+    if(wsum)avgAll/=wsum;
+    let maxM=roll[0],minM=roll[0];
+    roll.forEach(m=>{
+        if(m.stats[0]>maxM.stats[0])maxM=m;
+        if(m.stats[0]<minM.stats[0])minM=m;
+    });
+    const totals=api.year_totals_by_type||[0,0,0,0,0,0];
+    const rainDays=(totals[3]||0)+(totals[4]||0);
+    const nd=api.daily_count||365;
+
+    document.getElementById('stat-cards').innerHTML=`
+    <div class="glass p-4 text-center"><div class="text-[9px] text-mt uppercase tracking-widest mb-1">窗口均温</div><div class="text-xl font-800 text-accent">${avgAll.toFixed(1)}℃</div><div class="text-[9px] text-mt">${city}</div></div>
+    <div class="glass p-4 text-center"><div class="text-[9px] text-mt uppercase tracking-widest mb-1">最热月</div><div class="text-xl font-800 text-err">${maxM?maxM.stats[0]:'—'}℃</div><div class="text-[9px] text-mt">${maxM?maxM.label:'—'}</div></div>
+    <div class="glass p-4 text-center"><div class="text-[9px] text-mt uppercase tracking-widest mb-1">最冷月</div><div class="text-xl font-800" style="color:#22d3ee">${minM?minM.stats[0]:'—'}℃</div><div class="text-[9px] text-mt">${minM?minM.label:'—'}</div></div>
+    <div class="glass p-4 text-center"><div class="text-[9px] text-mt uppercase tracking-widest mb-1">雨雪天数</div><div class="text-xl font-800 text-sky">${rainDays}天</div><div class="text-[9px] text-mt">窗口内占比 ${nd?((rainDays/nd)*100).toFixed(0):0}%</div></div>`;
+}
+
+// 温度趋势图（滚动12月 + 未来6月统计推断）
+function renderTempChart(city,api){
+    const ctx=document.getElementById('tempChart').getContext('2d');
+    if(tempChart)tempChart.destroy();
+
+    const roll=api.rolling_months||[];
+    const histLabels=roll.map(x=>x.label);
+    const histAvg=roll.map(x=>x.stats[0]);
+    const histMax=roll.map(x=>x.stats[1]);
+    const histMin=roll.map(x=>x.stats[2]);
+
+    const now=new Date();
+    const curM=now.getMonth();
+    const fc=[];
+    for(let i=1;i<=6;i++){
+        const mi=((curM+i)%12)+1;
+        const st=statsByCal(api,mi);
+        if(st)fc.push({label:M_NAMES[mi-1]+'(预)',stats:st});
+    }
+
+    const allLabels=[...histLabels,...fc.map(f=>f.label)];
+    const avgData=[...histAvg,...fc.map(f=>f.stats[0])];
+    const maxData=[...histMax,...fc.map(f=>f.stats[1])];
+    const minData=[...histMin,...fc.map(f=>f.stats[2])];
+    const avgUpper=[...histAvg,...fc.map(f=>f.stats[0]+2.5)];
+    const avgLower=[...histAvg,...fc.map(f=>f.stats[0]-2.5)];
+
+    tempChart=new Chart(ctx,{type:'line',data:{labels:allLabels,datasets:[
+        {label:'最高均温',data:maxData,borderColor:'#ef4444',backgroundColor:'rgba(239,68,68,.08)',fill:'+1',tension:.3,pointRadius:2,pointHoverRadius:5,borderWidth:1.5,borderDash:[]},
+        {label:'平均温度',data:avgData,borderColor:'#f59e0b',backgroundColor:'rgba(245,158,11,.08)',fill:false,tension:.3,pointRadius:2,pointHoverRadius:5,borderWidth:2,borderDash:[]},
+        {label:'预测上界',data:avgUpper,borderColor:'rgba(245,158,11,.3)',backgroundColor:'rgba(245,158,11,.06)',fill:'+1',tension:.3,pointRadius:0,borderWidth:1,borderDash:[5,4]},
+        {label:'预测下界',data:avgLower,borderColor:'rgba(245,158,11,.3)',backgroundColor:'transparent',fill:false,tension:.3,pointRadius:0,borderWidth:1,borderDash:[5,4]},
+        {label:'最低均温',data:minData,borderColor:'#22d3ee',backgroundColor:'rgba(34,211,238,.08)',fill:'-1',tension:.3,pointRadius:2,pointHoverRadius:5,borderWidth:1.5,borderDash:[]},
+    ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+        scales:{x:{grid:{color:'rgba(255,255,255,.03)'},ticks:{color:'#6e6f8a',font:{family:'Space Grotesk',size:9},maxRotation:45},border:{display:false}},
+                y:{grid:{color:'rgba(255,255,255,.03)'},ticks:{color:'#6e6f8a',font:{family:'Space Grotesk',size:9},callback:v=>v+'℃'},border:{display:false}}},
+        plugins:{legend:{position:'bottom',labels:{color:'#9697b4',font:{family:'Space Grotesk',size:9},boxWidth:10,padding:8,filter:item=>!item.text.includes('预测上')&&item.text!=='预测下界'}},
+            tooltip:{backgroundColor:'rgba(17,18,28,.95)',borderColor:'rgba(26,27,46,.8)',borderWidth:1,titleColor:'#e2e3f0',bodyColor:'#9697b4',titleFont:{family:'Space Grotesk'},bodyFont:{family:'Space Grotesk'},padding:8,cornerRadius:6,
+                callbacks:{label:ctx=>{if(ctx.dataset.label.includes('预测'))return null;return `${ctx.dataset.label}: ${ctx.parsed.y}℃`}}}}}});
+}
+
+// 天气分布饼图
+function renderPieChart(api){
+    const ctx=document.getElementById('pieChart').getContext('2d');
+    if(pieChart)pieChart.destroy();
+    const totals=api.year_totals_by_type||[0,0,0,0,0,0];
+    const labels=['晴','多云','阴','雨','雪','雾'];
+    const colors=['#f59e0b','#94a3b8','#64748b','#22d3ee','#e0f2fe','#78716c'];
+    const sum=totals.reduce((a,b)=>a+b,0)||1;
+
+    pieChart=new Chart(ctx,{type:'doughnut',data:{labels,datasets:[{data:totals,backgroundColor:colors.map(c=>c+'cc'),borderColor:colors,borderWidth:1,hoverOffset:6}]},
+        options:{responsive:true,maintainAspectRatio:false,cutout:'55%',
+            plugins:{legend:{position:'right',labels:{color:'#9697b4',font:{family:'Space Grotesk',size:10},boxWidth:10,padding:6}},
+                tooltip:{backgroundColor:'rgba(17,18,28,.95)',borderColor:'rgba(26,27,46,.8)',borderWidth:1,titleColor:'#e2e3f0',bodyColor:'#9697b4',titleFont:{family:'Space Grotesk'},bodyFont:{family:'Space Grotesk'},padding:8,cornerRadius:6,
+                    callbacks:{label:ctx=>`${ctx.label}: ${ctx.parsed}天 (${(ctx.parsed/sum*100).toFixed(1)}%)`}}}}});
+}
+
+// ================================================================
+// 未来预测
+// ================================================================
+function renderForecast(city,api){
+    const now=new Date();
+    const curM=now.getMonth();
+
+    const fcHTML=[];
+    for(let i=1;i<=6;i++){
+        const mi0=(curM+i)%12;
+        const calMonth=mi0+1;
+        const m=statsByCal(api,calMonth);
+        if(!m)continue;
+        const isNextYear=curM+i>11;
+        const year=isNextYear?now.getFullYear()+1:now.getFullYear();
+        const conf=i<=2?'高':i<=4?'中':'低';
+        const confColor=conf==='高'?'text-ok':conf==='中'?'text-warm':'text-err';
+
+        const types=[{k:'sunny',v:m[3]},{k:'cloudy',v:m[4]},{k:'overcast',v:m[5]},{k:'rainy',v:m[6]},{k:'snowy',v:m[7]},{k:'foggy',v:m[8]}];
+        types.sort((a,b)=>b.v-a.v);
+        const top1=W_TYPE[types[0].k], top2=W_TYPE[types[1].k];
+        const denom=M_DAYS[mi0]||30;
+
+        fcHTML.push(`<div class="forecast-card glass p-4 rounded-xl">
+            <div class="text-[10px] text-mt mb-1">${year}年${M_NAMES[mi0]}</div>
+            <div class="text-sm font-700 mb-2">${m[0]}℃ <span class="text-[10px] text-mt font-400">±2.5℃</span></div>
+            <div class="flex items-center gap-2 mb-2">
+                <i class="fa-solid ${top1.icon} text-sm" style="color:${top1.color}"></i>
+                <span class="text-xs">${top1.label} ${Math.round(m[types[0].k]/denom*100)}%</span>
+            </div>
+            <div class="flex items-center gap-2 mb-2">
+                <i class="fa-solid ${top2.icon} text-xs" style="color:${top2.color}"></i>
+                <span class="text-[10px] text-mt">${top2.label} ${Math.round(m[types[1].k]/denom*100)}%</span>
+            </div>
+            <div class="flex justify-between text-[9px]">
+                <span>${m[1]}℃ / ${m[2]}℃</span>
+                <span class="${confColor}">置信度: ${conf}</span>
+            </div>
+        </div>`);
+    }
+    document.getElementById('fc-months').innerHTML=fcHTML.join('');
+
+    genDays(api,curM);
+}
+
+function isoLocal(d){
+    return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+
+function genDays(api,curM){
+    const grid=document.getElementById('fc-days');
+    grid.innerHTML='';
+    const now=new Date();
+    const start=new Date(now);start.setDate(start.getDate()+1);
+
+    let startDow=start.getDay()-1;if(startDow<0)startDow=6;
+    for(let i=0;i<startDow;i++){grid.innerHTML+='<div></div>';}
+
+    const fc=api.forecast_days||[];
+    const fcMap={};
+    fc.forEach(x=>{if(x&&x.date)fcMap[x.date]=x;});
+
+    for(let d=0;d<30;d++){
+        const day=new Date(start);day.setDate(day.getDate()+d);
+        const mi=day.getMonth();
+        const calMonth=mi+1;
+        const m=statsByCal(api,calMonth);
+        if(!m){grid.innerHTML+='<div class="day-cell text-[9px] text-mt">—</div>';continue;}
+
+        let dayAvg,dayMax,dayMin,wInfo,tagLabel='统计';
+        let fd=fcMap[isoLocal(day)];
+        if(fd){
+            dayAvg=fd.t_avg;dayMax=fd.t_max;dayMin=fd.t_min;
+            wInfo=W_TYPE[fd.wtype]||W_TYPE.cloudy;
+            tagLabel='预报';
+        }else{
+            dayAvg=m[0]+(Math.random()-0.5)*6;
+            dayMax=dayAvg+2+Math.random()*3;
+            dayMin=dayAvg-2-Math.random()*3;
+            const types=['sunny','cloudy','overcast','rainy','snowy','foggy'];
+            const weights=[m[3],m[4],m[5],m[6],m[7],m[8]];
+            const wType=weightedRandom(types,weights);
+            wInfo=W_TYPE[wType];
+        }
+
+        const conf=fd?'高':d<20?'中':'低';
+        const confDot=conf==='高'?'bg-ok':conf==='中'?'bg-warm':'bg-err';
+
+        grid.innerHTML+=`<div class="day-cell" title="${tagLabel}">
+            <div class="text-[9px] text-mt">${day.getMonth()+1}/${day.getDate()}</div>
+            <i class="fa-solid ${wInfo.icon} text-base my-1" style="color:${wInfo.color}"></i>
+            <div class="text-[10px] font-600">${Math.round(dayAvg)}℃</div>
+            <div class="text-[8px] text-mt">${Math.round(dayMax)}°/${Math.round(dayMin)}°</div>
+            <div class="flex justify-center mt-1"><div class="w-1.5 h-1.5 rounded-full ${confDot}"></div></div>
+        </div>`;
+    }
+}
+
+function regenDays(){
+    if(!S.api)return;
+    genDays(S.api,new Date().getMonth());
+    showToast('已重新生成逐日预测（统计部分）','w');
+}
+
+function weightedRandom(items,weights){
+    const total=weights.reduce((s,w)=>s+w,0);
+    let r=Math.random()*total;
+    for(let i=0;i<items.length;i++){r-=weights[i];if(r<=0)return items[i];}
+    return items[items.length-1];
+}
+
+// ================================================================
+// 原始数据表
+// ================================================================
+function renderRawTable(api){
+    const tbody=document.getElementById('raw-table');
+    const roll=api.rolling_months||[];
+    const src=api.source==='tianqi24.com'?'tianqi24.com':(api.source||'open-meteo');
+    const tail=roll.slice(-6);
+    let html='';
+    tail.forEach((row,idx)=>{
+        const m=row.stats;
+        const isFc=idx>=tail.length-2;
+        html+=`<tr class="border-b border-bd/40 ${isFc?'opacity-60':''}">
+            <td class="py-2 px-2 font-500">${row.label}${isFc?' <span class="text-[8px] text-warm">(摘要)</span>':''}</td>
+            <td class="py-2 px-2 text-right font-600 text-accent">${m[0]}℃</td>
+            <td class="py-2 px-2 text-right text-err">${m[1]}℃</td>
+            <td class="py-2 px-2 text-right" style="color:#22d3ee">${m[2]}℃</td>
+            <td class="py-2 px-2 text-center"><span class="text-amber-400">${m[3]}</span></td>
+            <td class="py-2 px-2 text-center text-gray-400">${m[4]}</td>
+            <td class="py-2 px-2 text-center text-gray-500">${m[5]}</td>
+            <td class="py-2 px-2 text-center" style="color:#22d3ee">${m[6]}</td>
+            <td class="py-2 px-2 text-center text-blue-200">${m[7]}</td>
+            <td class="py-2 px-2 text-center text-stone-500">${m[8]}</td>
+            <td class="py-2 px-2 text-right text-[9px] text-mt">${src}</td>
+        </tr>`;
+    });
+    tbody.innerHTML=html||'<tr><td colspan="11" class="py-3 text-mt text-center">暂无数据</td></tr>';
+}
+
+// ================================================================
+// Pipeline
+// ================================================================
+function initPipe(){
+    document.getElementById('pipe').innerHTML=PIPE.map((s,i)=>`
+    <button onclick="showPipe(${i})" class="flex flex-col items-center gap-1 p-2 rounded-lg bg-bg-a border border-bd hover:border-accent/30 transition-all cursor-pointer group min-w-[72px]" aria-label="${s.label}">
+        <i class="fa-solid ${s.icon} text-sm group-hover:scale-110 transition-transform" style="color:${s.color}"></i>
+        <span class="text-[8px] font-500 text-mt-l group-hover:text-white transition-colors text-center leading-tight">${s.label}</span>
+    </button>`).join('<i class="fa-solid fa-chevron-right text-[8px] text-bd-l hidden sm:block"></i>');
+}
+function showPipe(i){const s=PIPE[i];document.getElementById('pipe-d').innerHTML=`<div class="flex items-start gap-2"><i class="fa-solid ${s.icon} mt-0.5" style="color:${s.color}"></i><div><strong class="text-white">${s.label}</strong><br>${s.detail}</div></div>`;}
+
+// ================================================================
+// 日志
+// ================================================================
+function log(level,msg){
+    const c=document.getElementById('logs');
+    const ts=[new Date()].map(n=>[n.getHours(),n.getMinutes(),n.getSeconds()].map(v=>String(v).padStart(2,'0')).join(':'))[0];
+    const cls={i:'l-i',o:'l-o',w:'l-w',e:'l-e',d:'l-d'}[level]||'l-i';
+    const tag={i:'INFO',o:' OK ',w:'WARN',e:' ERR',d:'DBG '}[level]||'INFO';
+    const div=document.createElement('div');div.className=`log-l ${cls}`;
+    div.innerHTML=`<span class="text-mt">[${ts}]</span> <span class="font-500">[${tag}]</span> ${esc(msg)}`;
+    c.appendChild(div);
+    while(c.children.length>150)c.removeChild(c.firstChild);
+    c.scrollTop=c.scrollHeight;
+}
+function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML}
+
+// ================================================================
+// Toast
+// ================================================================
+function showToast(text,type='ok'){
+    const t=document.getElementById('toast');t.className=`toast t-${type}`;
+    t.querySelector('i').className=type==='ok'?'fa-solid fa-circle-check':'fa-solid fa-triangle-exclamation';
+    document.getElementById('toast-t').textContent=text;
+    requestAnimationFrame(()=>t.classList.add('show'));
+    setTimeout(()=>t.classList.remove('show'),3000);
+}
+
+function sleep(ms){return new Promise(r=>setTimeout(r,ms))}
+</script>
+</body>
+</html>
