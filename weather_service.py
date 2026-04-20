@@ -166,6 +166,15 @@ def aggregate_months(rows: list[DailyRow]) -> dict[tuple[int, int], MonthAgg]:
     return buckets
 
 
+def _archive_end_date_allowed(today: date | None = None) -> date:
+    """
+    Open-Meteo Archive API rejects end_date on or after 'today':
+    error example: end_date out of range ... to YYYY-MM-DD (yesterday).
+    """
+    t = today or date.today()
+    return t - timedelta(days=1)
+
+
 def fetch_open_meteo_daily(
     lat: float,
     lon: float,
@@ -173,11 +182,21 @@ def fetch_open_meteo_daily(
     end: date,
     timeout: int = 60,
 ) -> list[DailyRow]:
+    end_eff = min(end, _archive_end_date_allowed())
+    if end_eff < start:
+        log.warning(
+            "archive range empty after clamp: start=%s end_req=%s end_eff=%s",
+            start,
+            end,
+            end_eff,
+        )
+        return []
+
     params = {
         "latitude": lat,
         "longitude": lon,
         "start_date": start.isoformat(),
-        "end_date": end.isoformat(),
+        "end_date": end_eff.isoformat(),
         "daily": [
             "weather_code",
             "temperature_2m_max",
@@ -261,6 +280,7 @@ def open_meteo_pipeline(city_zh: str) -> dict[str, Any]:
 
     lat, lon = float(geo["latitude"]), float(geo["longitude"])
     start, end = build_rolling_window()
+    end_archive = min(end, _archive_end_date_allowed())
     rows = fetch_open_meteo_daily(lat, lon, start, end)
     buckets = aggregate_months(rows)
 
@@ -295,7 +315,11 @@ def open_meteo_pipeline(city_zh: str) -> dict[str, Any]:
         "city": city_zh,
         "geo": geo,
         "source": "open-meteo-archive",
-        "range": {"start": start.isoformat(), "end": end.isoformat()},
+        "range": {
+            "start": start.isoformat(),
+            "end": end_archive.isoformat(),
+            "end_requested": end.isoformat(),
+        },
         "rolling_months": rolling,
         "by_calendar_month": by_cal,
         "year_totals_by_type": totals,
