@@ -42,6 +42,7 @@ def weather():
     body = request.get_json(silent=True) or {}
     city = (body.get("city") or "").strip()
     mode = (body.get("mode") or "auto").lower()
+    log.info("weather request city=%s mode=%s", city, mode)
     if not city:
         return jsonify({"error": "缺少 city"}), 400
 
@@ -94,15 +95,32 @@ def weather():
 
     # auto：先爬后 API
     try:
+        log.info("auto mode: trying scrape first for city=%s", city)
         months = months_for_rolling_window()
         payload = scrape_city_year(city, months)
         if payload.get("rolling_months") and payload.get("daily_count", 0) > 0:
+            log.info(
+                "auto mode: scrape succeeded city=%s source=%s daily_count=%s",
+                city,
+                payload.get("source"),
+                payload.get("daily_count"),
+            )
             return jsonify(attach_forecast(payload))
+        log.info(
+            "auto mode: scrape returned empty/insufficient data for city=%s, fallback to api",
+            city,
+        )
     except Exception as e:
         log.info("scrape fallback to api: %s", e)
 
     try:
+        log.info("auto mode: requesting open-meteo for city=%s", city)
         payload = open_meteo_pipeline(city)
+        log.info(
+            "auto mode: open-meteo succeeded city=%s daily_count=%s",
+            city,
+            payload.get("daily_count"),
+        )
         return jsonify(attach_forecast(payload))
     except Exception as e:
         log.exception("open-meteo")

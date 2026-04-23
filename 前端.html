@@ -304,7 +304,16 @@ async function startCrawl(){
         document.getElementById('cr-st').textContent='完成';
         document.getElementById('cr-st').className='text-[9px] text-ok font-500';
         log('o',`[主控] 数据源: ${j.source} · 日数据 ${dc} 条`);
-        log('i',`[主控] 时间范围: ${j.range?(j.range.start+' ~ '+j.range.end):'—'}`);
+        const rangeText = j.range
+            ? (
+                (j.range.start && j.range.end)
+                    ? `${j.range.start} ~ ${j.range.end}`
+                    : (Array.isArray(j.range.months) && j.range.months.length
+                        ? `${j.range.months[0]} ~ ${j.range.months[j.range.months.length-1]}`
+                        : '—')
+            )
+            : '—';
+        log('i',`[主控] 时间范围: ${rangeText}`);
 
         renderAll(city,j);
         document.getElementById('data-area').classList.remove('hidden');
